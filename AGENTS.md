@@ -16,7 +16,8 @@ or what is easy to miss.
 
 - What can be data stays data: a setting goes into `settings.toml`, a hint into `advice.toml`.
 - What is set is also checked, from the same entry.
-- The user's own values change only with `--fix`. What gh-git-setup writes is in files of its own.
+- The user's own values change only with `--fix`. What gh-git-setup writes is in files of its own,
+  and the user's file gets one entry that includes them.
 - What cannot be set up is named in the output, with the reason.
 - The documentation of Git decides how something works, not memory: read it, then try it.
 
@@ -24,8 +25,9 @@ or what is easy to miss.
 
 1. Branch from `main`, with one subject for each pull request.
 2. A fix needs a test of the behavior that failed. Take the fix out once and see the test fail.
-3. Run `tests/check.py`.
-4. Commit with `--signoff`.
+3. Describe what users notice in `CHANGELOG.md`, and a new or changed option in `docs/usage.md` as well.
+4. Run `tests/check.py`, and `tools/security.py` for the security checks, which the first leaves out.
+5. Commit with `--signoff`.
 
 ## Leave to a person
 
