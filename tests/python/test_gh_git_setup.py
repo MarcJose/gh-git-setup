@@ -408,13 +408,15 @@ class SigningTest(TestCase):
     def test_new_key(self):
         def keygen(command):
             self.assertNotIn("-N", command)  # ssh-keygen asks for the passphrase itself
-            self.make_ssh_key(identity.NEW_KEY)
-            return subprocess.CompletedProcess(command, 0)
+            return git.run(command[0], "-q", "-N", "", *command[1:])
 
         with mock.patch.object(identity, "subprocess") as programs:
             programs.run.side_effect = keygen
             key = identity.new_ssh_key("me@example.com")
         self.assertEqual(key.id, f"~/.ssh/{identity.NEW_KEY}.pub")
+        self.assertTrue(key.public.startswith("ecdsa-sha2-nistp384 "))
+        self.run_cli("--name", "Me", "--email", "me@example.com", "--signing", "ssh", "--key", identity.NEW_KEY)
+        self.assertEqual(self.commit(), "G")
         with self.assertRaisesRegex(SetupError, "exists already"):
             identity.new_ssh_key("me@example.com")
         self.assertIn("does not go with", self.run_cli("--new-key", "--dry-run", code=1))
@@ -440,7 +442,7 @@ class SigningTest(TestCase):
         self.assertEqual(self.git("config", "user.signingKey"), key.id)
         fields = git.run("gpg", "--list-secret-keys", "--with-colons").stdout.splitlines()
         primary = next(line for line in fields if line.startswith("sec")).split(":")
-        self.assertEqual((primary[3], primary[11], primary[16]), ("22", "scSC", "ed25519"))
+        self.assertEqual((primary[3], primary[11], primary[2]), ("1", "scSC", "4096"))
         self.assertEqual(round((int(primary[6]) - int(primary[5])) / 86400 / 365), 2)
 
     def test_no_new_key_without_effect(self):

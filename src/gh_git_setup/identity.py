@@ -17,12 +17,17 @@ from .git import find_program, git, home, run, system
 # In the order of the output.
 NAMES = {"smime": "S/MIME", "gpg": "GPG", "ssh": "SSH"}
 FORMATS = {"ssh": "ssh", "gpg": "openpgp", "smime": "x509"}
-# The best kind first.
-SSH_KINDS = ("sk-ssh-ed25519@openssh.com", "ssh-ed25519", "sk-ecdsa-sha2-nistp256@openssh.com",
-             "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa")
+# The best kind first: curves with 384 bits or more before those with 256, see NEW_SSH_KEY. GitHub does
+# not take ssh-mldsa44-ed25519 yet, the kind that is safe from quantum computers as well.
+SSH_KINDS = ("ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com", "ssh-ed25519",
+             "sk-ecdsa-sha2-nistp256@openssh.com", "ecdsa-sha2-nistp256", "ssh-rsa")
 # Gpg4win has its own keys, which the gpg that comes with Git does not see.
 WINDOWS_GNUPG = ("C:/Program Files/GnuPG/bin", "C:/Program Files (x86)/GnuPG/bin")
-NEW_KEY = "id_ed25519_signing"
+# What the documentation of GitHub proposes. Since December 2026, the NSA advises against curves with 256
+# bits, such as Ed25519, for signatures.
+NEW_SSH_KEY = ("-t", "ecdsa", "-b", "384")
+NEW_GPG_KEY = "rsa4096"
+NEW_KEY = "id_ecdsa_signing"
 NEW_KEY_VALID = "2y"  # of a GPG key; its owner can extend it at any time
 SCOPES = {"ssh": "write:ssh_signing_key", "gpg": "write:gpg_key"}
 
@@ -191,7 +196,7 @@ def new_ssh_key(email: str) -> Key:
     program = find_program("ssh-keygen")
     if not program:
         raise SetupError("ssh-keygen is not installed. It is part of OpenSSH, and of Git for Windows.")
-    if subprocess.run([program, "-t", "ed25519", "-C", email, "-f", str(file)]).returncode:
+    if subprocess.run([program, *NEW_SSH_KEY, "-C", email, "-f", str(file)]).returncode:
         raise SetupError("ssh-keygen made no key.")
     _, public, _ = split_public(file.with_name(f"{NEW_KEY}.pub").read_text(encoding="utf-8"))
     return Key("ssh", f"~/.ssh/{NEW_KEY}.pub", NEW_KEY, public=public)
@@ -205,7 +210,7 @@ def new_gpg_key(name: str, email: str) -> Key:
     program = gpg_program()
     if not program:
         raise SetupError("GnuPG is not installed: https://gnupg.org/download/, on Windows https://gpg4win.org")
-    if subprocess.run([program, "--quick-generate-key", f"{name} <{email}>", "ed25519", "sign",
+    if subprocess.run([program, "--quick-generate-key", f"{name} <{email}>", NEW_GPG_KEY, "sign",
                        NEW_KEY_VALID]).returncode:
         raise SetupError("gpg made no key.")
     made = [key for key in gpg_keys() if key.id not in before]
