@@ -1,0 +1,39 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command
+      description: The whole command line.
+      placeholder: gh git-setup --with aliases --dry-run
+      render: sh
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `gh git-setup --version` says.
+      placeholder: gh-git-setup 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: What the command prints. Take out names that are not public.
+      render: text
+  - type: textarea
+    id: details
+    attributes:
+      label: More details
+      description: The operating system, the versions of Git, Python and gh, and the kind of your signing key.

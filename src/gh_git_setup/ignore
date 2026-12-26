@@ -1,0 +1,21 @@
+# Written by gh-git-setup, which replaces this file. Files of editors and operating systems.
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+.Trash-*
+.nfs*
+.fuse_hidden*
+*~
+*.swp
+*.swo
+.idea/
+*.iml
+.fleet/
+.history/
+*.sublime-workspace

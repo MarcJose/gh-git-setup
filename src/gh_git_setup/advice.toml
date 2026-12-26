@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: 2026 Marc Jose <marc@hahn-jose.de>
+# SPDX-License-Identifier: MIT
+
+# Values in the user's own configuration that are worth a look. gh-git-setup changes them only with --fix.
+#
+#   name     the name of the setting; * stands for any part
+#   value    only if the value matches this regular expression, without regard to case
+#   and      other settings that have to match as well
+#   secret   true if the value or the name may hold a secret, which is then not shown
+#   why      what is wrong, and what to do
+#   fix      true if --fix takes the value out. Only for values that nobody misses: without them,
+#            Git does the same, or the value of settings.toml applies.
+
+[[advice]]
+name = "credential*.helper"
+value = '^(store|.*git-credential-store)\b'
+why = "Keeps passwords as plain text in a file. Use the keyring of the system, or gh for GitHub."
+
+[[advice]]
+name = "http*.sslVerify"
+value = "^(false|no|off|0)$"
+why = "Anyone on the way can pretend to be the server. Add its certificate with http.sslCAInfo instead."
+
+[[advice]]
+name = "http*.extraHeader"
+value = "authorization"
+secret = true
+why = "Holds a login as plain text."
+
+[[advice]]
+name = "url.*://*:*@*.*"
+secret = true
+why = "The address contains a password as plain text."
+
+[[advice]]
+name = "safe.directory"
+value = '^\*$'
+why = "Trusts the repositories of every other user of the computer. Name the folders instead."
+
+[[advice]]
+name = "safe.bareRepository"
+value = "^all$"
+why = "A cloned project can contain a second repository whose settings run commands. Better: explicit."
+fix = true
+
+[[advice]]
+name = "*.fsckObjects"
+value = "^(false|no|off|0)$"
+why = "Takes over damaged or manipulated objects."
+fix = true
+
+[[advice]]
+name = "protocol*.allow"
+value = "^always$"
+why = "Also allows protocols that can run commands, even for submodules of a cloned project."
+
+[[advice]]
+name = "help.autoCorrect"
+value = '^(true|yes|on|immediate|[1-9]\d*)$'
+why = "Runs a guessed command without asking. A number is a delay in tenths of a second. Better: prompt."
+fix = true
+
+[[advice]]
+name = "commit.gpgSign"
+value = "^(false|no|off|0)$"
+why = "Repositories from gh-repo-setup take signed commits only."
+
+[[advice]]
+name = "push.default"
+value = "^matching$"
+why = "Pushes every branch that exists on both sides, not only the current one."
+fix = true
+
+[[advice]]
+name = "pull.rebase"
+value = "^(true|merges|interactive)$"
+and = { "pull.ff" = "^only$" }
+why = "Has no effect, as pull.ff = only wins: if both sides have commits, the pull stops."
+fix = true
+
+[[advice]]
+name = "remote.*.prune"
+why = "Creates this remote in every repository, even where there is none. fetch.prune does the same for all."
+fix = true
+
+[[advice]]
+name = "http.postBuffer"
+value = '^(\d{8,}|\d+[mg])$'
+why = "Rarely helps against failed pushes, and takes this much memory even for small ones."
+fix = true
+
+[[advice]]
+name = "core.eol"
+and = { "core.autocrlf" = "^(input|true|yes|on|1)$" }
+why = "Has no effect, as core.autocrlf wins."
+fix = true

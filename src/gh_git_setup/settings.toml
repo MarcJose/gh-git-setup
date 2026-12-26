@@ -1,0 +1,250 @@
+# SPDX-FileCopyrightText: 2026 Marc Jose <marc@hahn-jose.de>
+# SPDX-License-Identifier: MIT
+
+# The settings of Git that gh-git-setup writes and checks.
+#
+# To add one, add a [[setting]] block. No Python needed: the setup, --dry-run and --check all read
+# this file. The names are those of `git help config`.
+#
+#   name      text shown to the user, and the name for --without
+#   why       what it is good for; it becomes the comment in the written file
+#   set       the names and values; a list sets a name several times
+#
+# Optional conditions:
+#   group     only if the user asks for this group with --with
+#   since     the first version of Git that knows the setting or its value
+#   systems   only on these: "linux", "macos", "windows"
+#   needs     a program that has to be there, such as "gitleaks"
+#   global    true if Git ignores the setting in a single repository, or needs it before there is one
+
+# The groups for --with, and what they bring.
+[groups]
+aliases = "short commands, such as git s and git graph"
+ignore-file = "ignores the files of editors and operating systems everywhere"
+large-repos = "speeds up repositories with many files"
+secret-scan = "looks for secrets in every commit, through gitleaks"
+sign-off = "adds Signed-off-by to every commit"
+
+# --- Security
+
+[[setting]]
+name = "Check received objects"
+why = "Refuses damaged or manipulated objects. A few harmless mistakes of old projects only warn."
+set = { "transfer.fsckObjects" = true, "fetch.fsck.zeroPaddedFilemode" = "warn", "fetch.fsck.badTimezone" = "warn", "fetch.fsck.missingSpaceBeforeDate" = "warn" }
+since = "2.19"
+
+[[setting]]
+name = "No unencrypted protocols"
+why = "With git:// and http://, others on the way can read and change what you fetch."
+set = { "protocol.git.allow" = "never", "protocol.http.allow" = "never" }
+
+[[setting]]
+name = "No hidden repositories"
+why = "A cloned project can contain a second repository whose settings run commands."
+set = { "safe.bareRepository" = "explicit" }
+since = "2.38"
+global = true
+
+[[setting]]
+name = "No unsafe file names"
+why = "Refuses names that Windows or macOS would take for .git, on every system."
+set = { "core.protectNTFS" = true, "core.protectHFS" = true }
+
+[[setting]]
+name = "No guessed identity"
+why = "Without a name and a mail address, a commit fails instead of taking those of the computer."
+set = { "user.useConfigOnly" = true }
+
+[[setting]]
+name = "Safer force push"
+why = "--force-with-lease then also refuses to overwrite what you have fetched but not looked at."
+set = { "push.useForceIfIncludes" = true }
+since = "2.30"
+
+[[setting]]
+name = "GitHub login"
+why = "The GitHub CLI answers when Git asks for a login, so no token lies in a file."
+set = { "credential.https://github.com.helper" = ["", "!gh auth git-credential"], "credential.https://gist.github.com.helper" = ["", "!gh auth git-credential"] }
+needs = "gh"
+
+[[setting]]
+name = "Logins in the keychain"
+why = "Other logins go into the keychain of macOS."
+set = { "credential.helper" = "osxkeychain" }
+systems = ["macos"]
+needs = "git-credential-osxkeychain"
+
+[[setting]]
+name = "Logins in the keyring"
+why = "Other logins go into the keyring of the desktop, such as that of GNOME or KDE."
+set = { "credential.helper" = "libsecret" }
+systems = ["linux"]
+needs = "git-credential-libsecret"
+
+# --- Branches, the same way as gh-repo-setup sets up repositories
+
+[[setting]]
+name = "Default branch"
+why = "New repositories start with main."
+set = { "init.defaultBranch" = "main" }
+since = "2.28"
+global = true
+
+[[setting]]
+name = "Pull without surprises"
+why = "A pull only moves forward. If both sides have commits, you decide between rebase and merge."
+set = { "pull.ff" = "only" }
+
+[[setting]]
+name = "Push new branches"
+why = "The first push of a branch needs no --set-upstream."
+set = { "push.autoSetupRemote" = true }
+since = "2.37"
+
+[[setting]]
+name = "Push submodules first"
+why = "Refuses a push that refers to commits of a submodule that nobody else has."
+set = { "push.recurseSubmodules" = "check" }
+
+[[setting]]
+name = "Forget deleted branches"
+why = "A fetch removes the traces of branches that are gone, such as after a merged pull request."
+set = { "fetch.prune" = true }
+
+[[setting]]
+name = "Rebase helpers"
+why = "Sorts fixup commits, sets local changes aside, and warns if a commit gets lost."
+set = { "rebase.autoSquash" = true, "rebase.autoStash" = true, "rebase.missingCommitsCheck" = "warn" }
+
+[[setting]]
+name = "Rebase stacked branches"
+why = "Branches that build on each other move together."
+set = { "rebase.updateRefs" = true }
+since = "2.38"
+
+[[setting]]
+name = "Remember solved conflicts"
+why = "The same conflict is solved only once."
+set = { "rerere.enabled" = true }
+
+[[setting]]
+name = "Conflicts with the original"
+why = "Shows what both sides started from."
+set = { "merge.conflictStyle" = "zdiff3" }
+since = "2.35"
+
+# --- Reading
+
+[[setting]]
+name = "Clearer diffs"
+why = "Finds better matching lines, colors moved ones, and names both sides."
+set = { "diff.algorithm" = "histogram", "diff.colorMoved" = "default", "diff.colorMovedWS" = "allow-indentation-change", "diff.mnemonicPrefix" = true, "diff.submodule" = "log" }
+since = "2.20"
+
+[[setting]]
+name = "Diff in the commit message"
+why = "The editor shows what you are about to commit."
+set = { "commit.verbose" = true }
+
+[[setting]]
+name = "Newest first"
+why = "Branches by their last commit, tags by their version, with release candidates before the release."
+set = { "branch.sort" = "-committerdate", "tag.sort" = "version:refname", "versionsort.suffix" = "-rc" }
+since = "2.19"
+
+[[setting]]
+name = "Lists in columns"
+why = "Long lists of branches and tags fit on the screen."
+set = { "column.ui" = "auto" }
+
+[[setting]]
+name = "Ask on typing mistakes"
+why = "Git proposes the command you may have meant, and runs it only after a yes."
+set = { "help.autoCorrect" = "prompt" }
+since = "2.34"
+
+[[setting]]
+name = "Skip formatting commits in blame"
+why = "Uses the list .git-blame-ignore-revs of a project if there is one, as GitHub does."
+set = { "blame.ignoreRevsFile" = ":(optional).git-blame-ignore-revs", "blame.markIgnoredLines" = true }
+since = "2.52"
+
+[[setting]]
+name = "Fetch in parallel"
+why = "Several remotes and submodules at once, as many as fit the computer."
+set = { "fetch.parallel" = 0 }
+since = "2.24"
+
+# --- Differences between the systems
+
+[[setting]]
+name = "Line endings"
+why = "Files keep LF in the repository, on every system. A .gitattributes of the project wins."
+set = { "core.autocrlf" = "input" }
+
+[[setting]]
+name = "Long paths"
+why = "Paths with more than 260 characters."
+set = { "core.longPaths" = true }
+systems = ["windows"]
+
+# --- Groups for --with
+
+[[setting]]
+name = "Aliases for looking"
+why = "s: short status, graph: history as a picture, last: the last commit, signatures: who signed what."
+group = "aliases"
+
+[setting.set]
+"alias.s" = "status --short --branch --show-stash"
+"alias.graph" = "log --graph --all --format=format:'%C(bold blue)%h%C(reset) %C(green)(%ar)%C(reset) %s %C(dim)- %an%C(reset)%C(bold yellow)%d%C(reset)'"
+"alias.last" = "log -1 --stat"
+"alias.signatures" = "log --format=format:'%C(blue)%h%C(reset) [%G?] %C(green)%as%C(reset) %an: %s'"
+"alias.aliases" = "config --get-regexp ^alias\\."
+
+[[setting]]
+name = "Aliases for changing"
+why = "amend: into the last commit, undo: takes back the last commit and keeps the changes, pushf: safer force push."
+group = "aliases"
+set = { "alias.amend" = "commit --amend --no-edit", "alias.undo" = "reset --soft HEAD~1", "alias.pushf" = "push --force-with-lease" }
+
+[[setting]]
+name = "Global ignore file"
+why = "The files of editors and operating systems belong into no project."
+group = "ignore-file"
+set = { "core.excludesFile" = "{folder}/gh-git-setup.ignore" }
+global = true
+
+[[setting]]
+name = "Watch large repositories"
+why = "git status asks a service for the changed files instead of reading all of them."
+group = "large-repos"
+systems = ["macos", "windows"]
+since = "2.37"
+set = { "core.fsmonitor" = true }
+
+[[setting]]
+name = "Caches for large repositories"
+why = "Remembers new files and the graph of the commits."
+group = "large-repos"
+since = "2.24"
+set = { "core.untrackedCache" = true, "fetch.writeCommitGraph" = true }
+
+[[setting]]
+name = "Scan for secrets"
+why = "gitleaks looks at the staged changes, in addition to the hooks of the project."
+group = "secret-scan"
+since = "2.54"
+needs = "gitleaks"
+set = { "hook.gh-git-setup-secrets.event" = "pre-commit", "hook.gh-git-setup-secrets.command" = "gitleaks git --pre-commit --staged --no-banner --redact --log-level warn" }
+
+# After the editor, so that the line comes below the message.
+[[setting]]
+name = "Sign off every commit"
+why = "With this line you certify that you may contribute the change: https://developercertificate.org"
+group = "sign-off"
+since = "2.54"
+
+[setting.set]
+"hook.gh-git-setup-sign-off.event" = "commit-msg"
+"hook.gh-git-setup-sign-off.command" = """sh -c 'git interpret-trailers --in-place --if-exists addIfDifferent --trailer "Signed-off-by: $(git var GIT_COMMITTER_IDENT | sed "s/>.*/>/")" "$1"' sh"""
