@@ -28,7 +28,7 @@ The output here is shortened.
 
 - **Leaves your configuration alone.** The settings go into a file of their own, which yours includes.
   Your own values win, and `--remove` takes everything back.
-- **Signs commits.** It finds your keys for SSH, GPG and S/MIME, recommends one or makes a new SSH key,
+- **Signs commits.** It finds your keys for SSH, GPG and S/MIME, recommends one or makes a new one,
   uploads it to GitHub if you agree, and tries it with a test commit.
 - **Shows before it acts.** `--dry-run` names every change, and `--check` reports what differs.
 - **Works where you want.** For all repositories, for those below a folder, such as `~/work` with

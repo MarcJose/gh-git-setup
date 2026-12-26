@@ -103,6 +103,9 @@ for a change. Turn `sign-off` on only if that is true for all your commits.
   which GitHub hides your real one.
 - **Without a key,** SSH is the shortest way: `--new-key` makes one, and `ssh-keygen` asks for its
   passphrase. A key for signing can be another one than that for the login.
+- **New keys** use Ed25519 and are for signing only. `--new-key` makes the SSH key
+  `~/.ssh/id_ed25519_signing`, which does not expire. `--new-key gpg` makes a GPG key that is valid for
+  two years. Keep a copy of it, as you need it to extend the key. The output has the commands.
 - **With several keys,** `--key` takes the file name of an SSH key, a fingerprint or a mail address.
 - **On GitHub,** a missing key makes your commits show as unverified. `--upload` uploads the public
   part, and on a terminal gh-git-setup asks for it. If `gh` lacks the right to do so, it offers to get

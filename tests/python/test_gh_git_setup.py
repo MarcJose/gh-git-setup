@@ -413,11 +413,41 @@ class SigningTest(TestCase):
 
         with mock.patch.object(identity, "subprocess") as programs:
             programs.run.side_effect = keygen
-            key = identity.new_key("me@example.com")
+            key = identity.new_ssh_key("me@example.com")
         self.assertEqual(key.id, f"~/.ssh/{identity.NEW_KEY}.pub")
         with self.assertRaisesRegex(SetupError, "exists already"):
-            identity.new_key("me@example.com")
+            identity.new_ssh_key("me@example.com")
         self.assertIn("does not go with", self.run_cli("--new-key", "--dry-run", code=1))
+
+    @unittest.skipUnless(shutil.which("gpg"), "GnuPG is not installed")
+    def test_new_gpg_key(self):
+        (self.home / "gnupg").mkdir(mode=0o700)
+        self.addCleanup(git.run, "gpgconf", "--kill", "all")
+
+        def generate(command):
+            self.assertFalse({"--batch", "--passphrase"} & set(command))  # gpg asks for the passphrase itself
+            return git.run(command[0], "--batch", "--passphrase", "", *command[1:])
+
+        with mock.patch.object(identity, "subprocess") as programs:
+            programs.run.side_effect = generate
+            # No keys yet: 1 is a new SSH key, 2 a new GPG key.
+            output = self.run_cli(answers=["2", "Me", "me@example.com", "y"])
+        self.assertIn("A test commit was signed and checked.", output)
+        self.assertIn("--export-secret-keys", output)
+        self.assertEqual(self.commit(), "G")
+        self.assertEqual([kind for kind, _ in self.github.uploads], ["gpg-key"])
+        key, = identity.gpg_keys()
+        self.assertEqual(self.git("config", "user.signingKey"), key.id)
+        fields = git.run("gpg", "--list-secret-keys", "--with-colons").stdout.splitlines()
+        primary = next(line for line in fields if line.startswith("sec")).split(":")
+        self.assertEqual((primary[3], primary[11], primary[16]), ("22", "scSC", "ed25519"))
+        self.assertEqual(round((int(primary[6]) - int(primary[5])) / 86400 / 365), 2)
+
+    def test_no_new_key_without_effect(self):
+        self.config.write_text(OWN + "[user]\n\tsigningKey = 1234\n")
+        with mock.patch.object(identity, "subprocess") as programs:
+            self.assertIn("wins over a new key", self.run_cli("--new-key", code=1))
+            programs.run.assert_not_called()
 
     @unittest.skipUnless(shutil.which("gpg"), "GnuPG is not installed")
     def test_gpg(self):

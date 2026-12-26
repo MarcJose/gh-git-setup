@@ -23,6 +23,7 @@ SSH_KINDS = ("sk-ssh-ed25519@openssh.com", "ssh-ed25519", "sk-ecdsa-sha2-nistp25
 # Gpg4win has its own keys, which the gpg that comes with Git does not see.
 WINDOWS_GNUPG = ("C:/Program Files/GnuPG/bin", "C:/Program Files (x86)/GnuPG/bin")
 NEW_KEY = "id_ed25519_signing"
+NEW_KEY_VALID = "2y"  # of a GPG key; its owner can extend it at any time
 SCOPES = {"ssh": "write:ssh_signing_key", "gpg": "write:gpg_key"}
 
 
@@ -181,7 +182,7 @@ def find_key(kind: str, wanted: str | None, email: str | None = None) -> Key:
                      + "\n".join(table(keys, email)))
 
 
-def new_key(email: str) -> Key:
+def new_ssh_key(email: str) -> Key:
     """Makes an SSH key. ssh-keygen itself asks for the passphrase."""
     file = home() / ".ssh" / NEW_KEY
     if file.exists() or file.with_name(f"{NEW_KEY}.pub").exists():
@@ -196,10 +197,35 @@ def new_key(email: str) -> Key:
     return Key("ssh", f"~/.ssh/{NEW_KEY}.pub", NEW_KEY, public=public)
 
 
+def new_gpg_key(name: str, email: str) -> Key:
+    """Makes a GPG key that can only sign. gpg itself asks for the passphrase."""
+    if any(address in "<>" for address in name + email):
+        raise SetupError("Name and mail address must not contain < or >.")
+    before = {key.id for key in gpg_keys()}
+    program = gpg_program()
+    if not program:
+        raise SetupError("GnuPG is not installed: https://gnupg.org/download/, on Windows https://gpg4win.org")
+    if subprocess.run([program, "--quick-generate-key", f"{name} <{email}>", "ed25519", "sign",
+                       NEW_KEY_VALID]).returncode:
+        raise SetupError("gpg made no key.")
+    made = [key for key in gpg_keys() if key.id not in before]
+    if len(made) != 1:
+        raise SetupError("The new GPG key was not found. Choose it with --signing gpg --key.")
+    return made[0]
+
+
+def gpg_program() -> str | None:
+    """The gpg for a new key: that of Gpg4win if it is there, as gpg_keys looks there first."""
+    known = [f"{folder}/gpg.exe" for folder in WINDOWS_GNUPG] if system() == "windows" else []
+    return next(filter(None, map(find_program, [*known, "gpg"])), None)
+
+
 def public_key(kind: str, number: str) -> str:
     """The public part of the key in user.signingKey."""
     if kind == "gpg":
-        return run("gpg", "--armor", "--export", number).stdout
+        plain = number.lower().removeprefix("0x").rstrip("!")
+        program = next((key.program for key in gpg_keys() if key.id.lower().endswith(plain)), None)
+        return run(program or "gpg", "--armor", "--export", number).stdout
     if number.startswith("key::"):
         return number.removeprefix("key::")
     if number.startswith("ssh-"):
