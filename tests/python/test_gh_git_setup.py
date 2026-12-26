@@ -445,7 +445,7 @@ class SigningTest(TestCase):
         self.assertIn("does not name work@example.com",
                       self.run_cli("--folder", "work", "--email", "work@example.com", "--dry-run"))
 
-    @unittest.skipUnless(git.system() == "linux" and shutil.which("gpgsm"), "Only with gpgsm on Linux")
+    @unittest.skipUnless(shutil.which("gpgsm"), "gpgsm is not installed")
     def test_smime(self):
         folder = self.home / "gnupg"
         folder.mkdir(mode=0o700)

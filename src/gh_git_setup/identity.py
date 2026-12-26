@@ -21,7 +21,7 @@ FORMATS = {"ssh": "ssh", "gpg": "openpgp", "smime": "x509"}
 SSH_KINDS = ("sk-ssh-ed25519@openssh.com", "ssh-ed25519", "sk-ecdsa-sha2-nistp256@openssh.com",
              "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa")
 # Gpg4win has its own keys, which the gpg that comes with Git does not see.
-WINDOWS_GPG = ("C:/Program Files/GnuPG/bin/gpg.exe", "C:/Program Files (x86)/GnuPG/bin/gpg.exe")
+WINDOWS_GNUPG = ("C:/Program Files/GnuPG/bin", "C:/Program Files (x86)/GnuPG/bin")
 NEW_KEY = "id_ed25519_signing"
 SCOPES = {"ssh": "write:ssh_signing_key", "gpg": "write:gpg_key"}
 
@@ -63,7 +63,9 @@ class Key:
     def place(self) -> str:
         if self.kind == "ssh":
             return "SSH agent" if self.id.startswith("key::") else self.id
-        return "GPG keyring" if self.kind == "gpg" else "certificate store" if self.program else "gpgsm keyring"
+        if self.program == "smimesign":
+            return "certificate store"
+        return "GPG keyring" if self.kind == "gpg" else "gpgsm keyring"
 
     def fits(self, email: str | None) -> bool | None:
         """Whether the key names the address, which GitHub asks of GPG and S/MIME. None if unknown."""
@@ -114,27 +116,31 @@ def colon_keys(output: str) -> list[tuple[str, str]]:
     return [(fingerprint, ", ".join(owners)) for fingerprint, owners in found.items()]
 
 
-def gpg_keys() -> list[Key]:
+def gnupg_keys(kind: str, name: str) -> list[Key]:
+    """The keys of gpg or gpgsm. The program is only noted if it is not the one that Git takes."""
     programs = [None]
     if system() == "windows":
-        programs = [*(path for path in WINDOWS_GPG if Path(path).exists()), None]
+        programs = [*(path for folder in WINDOWS_GNUPG if Path(path := f"{folder}/{name}.exe").exists()), None]
     found = {}
     for program in programs:
-        output = run(program or "gpg", "--batch", "--list-secret-keys", "--with-colons", "--fingerprint").stdout
+        output = run(program or name, "--batch", "--list-secret-keys", "--with-colons", "--fingerprint").stdout
         for fingerprint, owner in colon_keys(output):
-            found.setdefault(fingerprint, Key("gpg", fingerprint, f"{owner}, {fingerprint[-16:]}", program))
+            found.setdefault(fingerprint, Key(kind, fingerprint, f"{owner}, {fingerprint[-16:]}", program))
     return list(found.values())
 
 
+def gpg_keys() -> list[Key]:
+    return gnupg_keys("gpg", "gpg")
+
+
 def smime_keys() -> list[Key]:
-    if system() == "linux":
-        output = run("gpgsm", "--batch", "--list-secret-keys", "--with-colons").stdout
-        return [Key("smime", fingerprint, f"{owner}, {fingerprint[-16:]}") for fingerprint, owner in colon_keys(output)]
-    found = []
-    for block in run("smimesign", "--list-keys").stdout.split("ID:")[1:]:
+    """The certificates of gpgsm, and those that smimesign finds in the store of Windows or macOS."""
+    found = gnupg_keys("smime", "gpgsm")
+    for block in run("smimesign", "--list-keys").stdout.split("ID:")[1:] if system() != "linux" else ():
         number = block.split(maxsplit=1)[0]
         owner = re.search(r"Subject:\s*(.+)", block)
-        found.append(Key("smime", number, owner[1].strip() if owner else number, "smimesign"))
+        if number.lower() not in [key.id.lower() for key in found]:
+            found.append(Key("smime", number, owner[1].strip() if owner else number, "smimesign"))
     return found
 
 

@@ -94,7 +94,7 @@ for a change. Turn `sign-off` on only if that is true for all your commits.
 |---|---|---|
 | `ssh` | Git 2.34 | needs the public key, as a key for signing |
 | `gpg` | [GnuPG](https://gnupg.org), on Windows also [Gpg4win](https://gpg4win.org) | needs the public key, with your mail address in it |
-| `smime` | `gpgsm` on Linux, [smimesign](https://github.com/github/smimesign) on Windows and macOS | checks the certificate authority |
+| `smime` | `gpgsm`, a part of GnuPG, or [smimesign](https://github.com/github/smimesign) for the certificate store of Windows and macOS | checks the certificate authority |
 
 - **On a terminal,** gh-git-setup looks for your keys and lists them with fingerprint, mail address and
   place: certificates, GPG keys, and SSH keys in `~/.ssh` and in the SSH agent. Enter takes the one with
