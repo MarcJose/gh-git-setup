@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import SetupError
-from .git import git, home, run, system
+from .git import find_program, git, home, run, system
 
 # In the order of the output.
 NAMES = {"smime": "S/MIME", "gpg": "GPG", "ssh": "SSH"}
@@ -181,7 +181,10 @@ def new_key(email: str) -> Key:
     if file.exists() or file.with_name(f"{NEW_KEY}.pub").exists():
         raise SetupError(f"{file} exists already. Use it with --signing ssh --key {NEW_KEY}")
     file.parent.mkdir(mode=0o700, exist_ok=True)
-    if subprocess.run(["ssh-keygen", "-t", "ed25519", "-C", email, "-f", str(file)]).returncode:
+    program = find_program("ssh-keygen")
+    if not program:
+        raise SetupError("ssh-keygen is not installed. It is part of OpenSSH, and of Git for Windows.")
+    if subprocess.run([program, "-t", "ed25519", "-C", email, "-f", str(file)]).returncode:
         raise SetupError("ssh-keygen made no key.")
     _, public, _ = split_public(file.with_name(f"{NEW_KEY}.pub").read_text(encoding="utf-8"))
     return Key("ssh", f"~/.ssh/{NEW_KEY}.pub", NEW_KEY, public=public)
@@ -292,7 +295,9 @@ def upload(kind: str, number: str) -> str:
 
 def get_right(scope: str) -> bool:
     """gh itself asks GitHub for the right, in the browser."""
-    return subprocess.run(["gh", "auth", "refresh", "--hostname", "github.com", "--scopes", scope]).returncode == 0
+    program = find_program("gh")
+    return bool(program) and subprocess.run([program, "auth", "refresh", "--hostname", "github.com", "--scopes",
+                                             scope]).returncode == 0
 
 
 def suggested() -> tuple[str, str] | None:

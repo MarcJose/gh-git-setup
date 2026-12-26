@@ -46,8 +46,11 @@ Try it with `--dry-run`. To try the rest, use an empty home folder, so that your
 stays as it is:
 
 ```sh
-env -i PATH="$PATH" HOME="$(mktemp -d)" ./gh-git-setup --with aliases
+home=$(mktemp -d)
+env -i PATH="$PATH" HOME="$home" GNUPGHOME="$home" ./gh-git-setup --with aliases
 ```
+
+Without `GNUPGHOME`, `gpg` would still talk to your own agent, which keeps new keys in your own folder.
 
 ## Making a change
 

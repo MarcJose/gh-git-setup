@@ -4,7 +4,6 @@
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,9 +26,23 @@ def home() -> Path:
     return Path(os.environ.get("HOME") or Path.home())
 
 
+def find_program(name: str, folders: str | None = None) -> str | None:
+    """The path of a program. Unlike shutil.which, never one in the current folder: Windows looks
+    there first, and a cloned repository could bring its own git.exe."""
+    if Path(name).is_absolute():
+        return name if Path(name).is_file() else None
+    endings = os.environ.get("PATHEXT", ".EXE").split(os.pathsep) if system() == "windows" else [""]
+    for folder in (os.environ.get("PATH", "") if folders is None else folders).split(os.pathsep):
+        for ending in endings if Path(folder).is_absolute() else ():
+            file = Path(folder, f"{name}{ending}")
+            if file.is_file() and os.access(file, os.X_OK):
+                return str(file)
+    return None
+
+
 def run(*command: str, cwd: Path | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
     """Runs a program without a shell. A missing one gives the code 127."""
-    program = shutil.which(command[0])
+    program = find_program(command[0])
     if program is None:
         return subprocess.CompletedProcess(command, 127, "", f"{command[0]} is not installed")
     environment = {name: value for name, value in os.environ.items() if name not in REPOSITORY}
@@ -45,7 +58,7 @@ def git(*arguments: str, cwd: Path | None = None, stdin: str | None = None) -> s
 
 
 def version() -> tuple[int, int]:
-    if not shutil.which("git"):
+    if not find_program("git"):
         raise SetupError("Git is not installed: https://git-scm.com/downloads")
     found = re.search(r"(\d+)\.(\d+)", git("--version"))
     return int(found[1]), int(found[2])
@@ -53,7 +66,7 @@ def version() -> tuple[int, int]:
 
 def has_program(name: str) -> bool:
     # The helpers for logins are in a folder of Git, not in PATH.
-    return bool(shutil.which(name) or shutil.which(name, path=git("--exec-path").strip()))
+    return bool(find_program(name) or find_program(name, git("--exec-path").strip()))
 
 
 def normal(key: str) -> str:
@@ -68,6 +81,12 @@ class Value:
     key: str
     value: str
     file: Path
+
+
+def visible(key: str, value: str) -> str:
+    """The setting for the output. A command, or a helper for logins with options, may hold a secret."""
+    hidden = value.startswith("!") or key.lower().startswith("credential.") and " " in value.strip()
+    return f"{key} = {'(a command, not shown)' if hidden else value}"
 
 
 def values(repository: Path | None) -> list[Value]:

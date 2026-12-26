@@ -59,7 +59,7 @@ class TestCase(unittest.TestCase):
         self.home = Path(folder.name).resolve()
         environment = {name: os.environ[name] for name in KEEP if name in os.environ}
         environment |= {"HOME": str(self.home), "USERPROFILE": str(self.home), "GIT_CONFIG_NOSYSTEM": "1",
-                        "GNUPGHOME": str(self.home / "gnupg")}
+                        "GNUPGHOME": self.gnupg_home()}
         self.enter(mock.patch.dict(os.environ, environment, clear=True))
         self.github = FakeGitHub()
         self.enter(mock.patch.object(identity, "run", self.github))
@@ -68,6 +68,11 @@ class TestCase(unittest.TestCase):
         self.config = self.home / ".gitconfig"
         self.folder = self.home / ".config" / "git"
         self.written = self.folder / "gh-git-setup.config"
+
+    def gnupg_home(self):
+        path = (self.home / "gnupg").as_posix()
+        # The gpg of Git for Windows wants /c/Users instead of C:/Users.
+        return f"/{path[0].lower()}{path[2:]}" if os.name == "nt" else path
 
     def enter(self, context):
         self.addCleanup(context.__exit__, None, None, None)
@@ -106,13 +111,14 @@ class TestCase(unittest.TestCase):
 class SetupTest(TestCase):
     def test_sets_up_checks_and_removes(self):
         self.config.write_text(OWN)
+        before = self.files()
         self.assertIn("deviation", self.run_cli("--check", code=3))
         self.run_cli()
         self.assertEqual(self.git("config", "init.defaultBranch"), "main")
         self.assertIn("0 deviation(s)", self.run_cli("--check"))
         self.assertIn("\n0 changed", self.run_cli())
         self.run_cli("--remove")
-        self.assertEqual(self.files(), {".gitconfig": OWN.encode()})
+        self.assertEqual(self.files(), before)
 
     def test_dry_run_and_check_change_nothing(self):
         self.config.write_text(OWN)
@@ -181,6 +187,20 @@ class SetupTest(TestCase):
             self.run_cli("--local")
         self.assertTrue((demo / ".git" / "gh-git-setup.config").exists())
         self.assertFalse((other / ".git" / "gh-git-setup.config").exists())
+
+
+    def test_runs_nothing_from_the_current_folder(self):
+        # A cloned repository could bring its own git.
+        demo = self.repository()
+        for name in ("git", "git.exe", "git.bat"):
+            (demo / name).write_text("planted")
+            (demo / name).chmod(0o755)
+        os.chdir(demo)
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["", ".", os.environ["PATH"]])}):
+            self.assertNotEqual(Path(git.find_program("git")).parent, demo)
+            self.run_cli("--local")
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["", "."])}):
+            self.assertIsNone(git.find_program("git"))
 
 
 class ChoiceTest(TestCase):
@@ -401,7 +421,7 @@ class SigningTest(TestCase):
 
     @unittest.skipUnless(shutil.which("gpg"), "GnuPG is not installed")
     def test_gpg(self):
-        Path(os.environ["GNUPGHOME"]).mkdir(mode=0o700)
+        (self.home / "gnupg").mkdir(mode=0o700)
         self.addCleanup(git.run, "gpgconf", "--kill", "all")
         made = git.run("gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Me <me@example.com>", "ed25519",
                        "sign")
@@ -427,7 +447,7 @@ class SigningTest(TestCase):
 
     @unittest.skipUnless(git.system() == "linux" and shutil.which("gpgsm"), "Only with gpgsm on Linux")
     def test_smime(self):
-        folder = Path(os.environ["GNUPGHOME"])
+        folder = self.home / "gnupg"
         folder.mkdir(mode=0o700)
         self.addCleanup(git.run, "gpgconf", "--kill", "all")
         (folder / "gpgsm.conf").write_text("disable-crl-checks\n")
@@ -492,13 +512,22 @@ class CatalogTest(TestCase):
         self.assertNotIn("hunter2", output)
         self.assertNotIn("pull.rebase", output)
 
+    def test_commands_of_the_user_are_not_shown(self):
+        for host in ("github.com", "gist.github.com"):
+            self.git("config", "--global", f"credential.https://{host}.helper", "!f() { echo password=hunter2; }; f")
+        with mock.patch.object(git, "has_program", return_value=True):
+            output = self.run_cli("--dry-run")
+        self.assertIn("credential.https://github.com.helper = (a command, not shown)", output)
+        self.assertNotIn("hunter2", output)
+
     def test_fix(self):
         text = (OWN.replace("false", "only") + "\trebase = true\n# mine\n[help]\n\tautoCorrect = 30\n[core]\n"
                 "\teol = lf\n\tautocrlf = input\n\teditor = vim\n[http]\n\tpostBuffer = 524288000\n"
                 "\tsslVerify = false\n[remote \"origin\"]\n\tprune = true\n")
         self.config.write_text(text)
+        before = self.files()
         self.run_cli("--fix", "--dry-run")
-        self.assertEqual(self.files(), {".gitconfig": text.encode()})
+        self.assertEqual(self.files(), before)
         output = self.run_cli("--fix")
         copy, = self.home.glob(".gitconfig.before-*")
         self.assertEqual(copy.read_text(), text)
