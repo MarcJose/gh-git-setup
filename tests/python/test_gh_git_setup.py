@@ -438,6 +438,7 @@ class SigningTest(TestCase):
     def test_new_key(self):
         def keygen(command):
             self.assertNotIn("-N", command)  # ssh-keygen asks for the passphrase itself
+            self.assertEqual(command[command.index("-a") + 1], "100")
             return git.run(command[0], "-q", "-N", "", *command[1:])
 
         with mock.patch.object(identity, "subprocess") as programs:

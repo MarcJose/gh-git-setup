@@ -105,7 +105,8 @@ for a change. Turn `sign-off` on only if that is true for all your commits.
 - **Without a key,** SSH is the shortest way: `--new-key` makes one, and `ssh-keygen` asks for its
   passphrase. A key for signing can be another one than that for the login.
 - **New keys** are for signing only. `--new-key` makes the SSH key `~/.ssh/id_ecdsa_signing` with ECDSA
-  and the curve P-384, which does not expire. `--new-key gpg` makes a GPG key with RSA and 4096 bits
+  and the curve P-384, which does not expire. Its passphrase is slower to
+  guess than with the defaults of `ssh-keygen` if someone steals the file, so set one. `--new-key gpg` makes a GPG key with RSA and 4096 bits
   that is valid for two years. Keep a copy of it, as you need it to extend the key. The output has the
   commands.
 - **Why not Ed25519:** nobody has published an attack, and such keys still work. Since December 2026,
