@@ -26,6 +26,8 @@ WINDOWS_GNUPG = ("C:/Program Files/GnuPG/bin", "C:/Program Files (x86)/GnuPG/bin
 # What the documentation of GitHub proposes. Since December 2026, the NSA advises against curves with 256
 # bits, such as Ed25519, for signatures.
 NEW_SSH_KEY = ("-t", "ecdsa", "-b", "384")
+# Makes each guess of the passphrase slower if someone steals the file. Unlocking takes about half a second.
+KEY_ROUNDS = ("-a", "100")
 NEW_GPG_KEY = "rsa4096"
 NEW_KEY = "id_ecdsa_signing"
 NEW_KEY_VALID = "2y"  # of a GPG key; its owner can extend it at any time
@@ -236,7 +238,7 @@ def new_ssh_key(email: str) -> Key:
     program = find_program("ssh-keygen")
     if not program:
         raise SetupError("ssh-keygen is not installed. It is part of OpenSSH, and of Git for Windows.")
-    if subprocess.run([program, *NEW_SSH_KEY, "-C", email, "-f", str(file)]).returncode:
+    if subprocess.run([program, *NEW_SSH_KEY, *KEY_ROUNDS, "-C", email, "-f", str(file)]).returncode:
         raise SetupError("ssh-keygen made no key.")
     _, public, _ = split_public(file.with_name(f"{NEW_KEY}.pub").read_text(encoding="utf-8"))
     return Key("ssh", f"~/.ssh/{NEW_KEY}.pub", NEW_KEY, public=public, algorithm=ssh_algorithm(public))
