@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -63,6 +64,9 @@ class TestCase(unittest.TestCase):
         self.enter(mock.patch.dict(os.environ, environment, clear=True))
         self.github = FakeGitHub()
         self.enter(mock.patch.object(identity, "run", self.github))
+        # These programs ask on the terminal, and a test would wait for the answer.
+        programs = self.enter(mock.patch.object(identity, "subprocess"))
+        programs.run.side_effect = AssertionError("a test must not ask for a passphrase")
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.home)
         self.config = self.home / ".gitconfig"
@@ -91,10 +95,11 @@ class TestCase(unittest.TestCase):
     def git(self, *arguments, cwd=None):
         return git.git(*arguments, cwd=cwd or self.home).strip()
 
-    def make_ssh_key(self, name="id_ed25519"):
+    def make_ssh_key(self, name="id_test"):
         file = self.home / ".ssh" / name
         file.parent.mkdir(exist_ok=True)
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "me", "-f", str(file)], check=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ecdsa", "-b", "384", "-N", "", "-C", "me", "-f", str(file)],
+                       check=True)
         return " ".join(file.with_name(f"{name}.pub").read_text().split()[:2])
 
     def repository(self, name="demo"):
@@ -333,21 +338,22 @@ class SigningTest(TestCase):
 
     def test_a_key_that_cannot_sign(self):
         self.make_ssh_key()
-        (self.home / ".ssh" / "id_ed25519").write_text("broken")
+        (self.home / ".ssh" / "id_test").write_text("broken")
         output = self.run_cli("--name", "Me", "--email", "me@example.com", "--signing", "ssh", code=2)
         self.assertIn("Signing does not work yet", output)
 
     def test_dialog(self):
         self.make_ssh_key()
         output = self.run_cli(answers=["x", "", "", "", "y"])
-        self.assertRegex(output, r"  \*  1  SSH +SHA256:\S+ +- +~/.ssh/id_ed25519.pub\n")
+        self.assertRegex(output, r"  \*  1  SSH nistp384 +SHA256:\S+ +- +~/.ssh/id_test.pub\n")
         self.assertEqual(self.git("config", "user.name"), "Octo Cat")
         self.assertEqual(self.git("config", "user.email"), "1+octo@users.noreply.github.com")
         self.assertEqual(self.commit(), "G")
         self.assertEqual(len(self.github.uploads), 1)
 
     def test_the_list_of_keys(self):
-        ssh = [identity.Key("ssh", f"~/.ssh/{name}.pub", name, public=f"ssh-ed25519 {name * 4}") for name in "abc"]
+        ssh = [identity.Key("ssh", f"~/.ssh/{name}.pub", name, public=f"ecdsa-sha2-nistp384 {name * 4}",
+                            algorithm="nistp384") for name in "abc"]
         gpg = [identity.Key("gpg", number * 40, f"Me <{name}@example.com>, {number}")
                for name, number in (("me", "A"), ("old", "B"))]
         smime = identity.Key("smime", "C" * 40, "CN=me@example.com,O=Company, <me@example.com>")
@@ -356,6 +362,12 @@ class SigningTest(TestCase):
         for keys, best in ((everything, ssh[2]), ([*gpg, *ssh[:2]], ssh[1]), ([smime, *gpg], gpg[0]),
                            ([smime, gpg[1]], None)):
             self.assertEqual(identity.recommend(keys, "me@example.com", known)[0], best)
+        # Weak ones are listed, but not recommended, even if GitHub knows them.
+        weak = [replace(key, algorithm="ed25519") for key in ssh]
+        best, reason = identity.recommend([replace(gpg[0], algorithm="rsa2048"), *weak], "me@example.com", known)
+        self.assertIsNone(best)
+        self.assertIn("longer keys", reason)
+        self.assertEqual(identity.recommend([*weak, gpg[0]], "me@example.com", known)[0], gpg[0])
         title, *lines = identity.table(everything, "me@example.com")
         self.assertEqual(title.split(), ["Type", "Fingerprint", "Email", "File"])
         self.assertEqual(lines[0].split(), ["S/MIME", "C" * 40, "me@example.com", "gpgsm", "keyring"])
@@ -366,6 +378,24 @@ class SigningTest(TestCase):
             self.assertEqual(identity.find_key("gpg", None, "me@example.com"), gpg[0])
             with self.assertRaisesRegex(SetupError, "several keys"):
                 identity.find_key("gpg", None, "else@example.com")
+
+    def test_algorithms(self):
+        folder = self.home / ".ssh"
+        folder.mkdir()
+        for options, name, weak in (("ed25519", "ed25519", True), ("ecdsa -b 256", "nistp256", True),
+                                    ("ecdsa -b 384", "nistp384", False), ("rsa -b 2048", "rsa2048", True),
+                                    ("rsa -b 3072", "rsa3072", False)):
+            with self.subTest(name):
+                file = folder / name
+                subprocess.run(["ssh-keygen", "-q", "-N", "", "-t", *options.split(), "-f", str(file)], check=True)
+                key, = identity.ssh_keys()
+                self.assertEqual((key.algorithm, key.weak), (name, weak))
+                file.with_name(f"{name}.pub").unlink()
+        self.assertEqual(identity.ssh_algorithm("sk-ssh-ed25519@openssh.com AAAA"), "ed25519-sk")
+        # The primary key is RSA, but the part that signs has a short curve.
+        listed = ("sec:u:4096:1:AA:1:::u:::scESC:::+:::23::0:\nfpr:::::::::AAAA:\n"
+                  "uid:u::::1::X::Me <me@example.com>::\nssb:u:255:22:BB:1::::::s:::+::ed25519::\nfpr:::::::::BBBB:\n")
+        self.assertEqual(identity.colon_keys(listed), [("AAAA", "Me <me@example.com>", "ed25519")])
 
     def test_owner_of_a_key(self):
         for kind, label, owner in (
@@ -380,7 +410,7 @@ class SigningTest(TestCase):
 
     def test_a_public_key_alone_is_not_offered(self):
         self.make_ssh_key()
-        (self.home / ".ssh" / "id_ed25519").unlink()
+        (self.home / ".ssh" / "id_test").unlink()
         self.assertEqual(identity.ssh_keys(), [])
         self.assertIn("Keys on this computer: none", self.run_cli("--dry-run"))
 
@@ -455,7 +485,7 @@ class SigningTest(TestCase):
     def test_gpg(self):
         (self.home / "gnupg").mkdir(mode=0o700)
         self.addCleanup(git.run, "gpgconf", "--kill", "all")
-        made = git.run("gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Me <me@example.com>", "ed25519",
+        made = git.run("gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Me <me@example.com>", "nistp384",
                        "sign")
         self.assertEqual(made.returncode, 0, made.stderr)
         # The dialog proposes the name and the address of the key, not those of GitHub.
