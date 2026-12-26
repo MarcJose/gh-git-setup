@@ -194,7 +194,7 @@ def plan_fixes(plan: Plan, fix: tuple[git.Value, ...]) -> None:
     for file in dict.fromkeys(entry.file for entry in fix):
         plan.writes.append(lambda file=file: configfile.back_up(file))
     for entry in fix:
-        plan.items.append(Item(f"Take out of {shown(entry.file)}", "change", f"{entry.key} = {entry.value}"))
+        plan.items.append(Item(f"Take out of {shown(entry.file)}", "change", git.visible(entry.key, entry.value)))
         plan.writes.append(lambda entry=entry: git.git("config", "--file", str(entry.file), "--unset-all", entry.key))
 
 
@@ -207,7 +207,7 @@ def compare(plan: Plan, values: Values, name: str, why: str, settings: Settings,
         plain = git.normal(key)
         if plain in kept:
             if kept[plain][-1] != entries[-1]:
-                own.append(f"{key} = {kept[plain][-1]}")
+                own.append(git.visible(key, kept[plain][-1]))
             continue
         old = values.old.get(plain)
         # Another run has set this for all repositories. Twice would run a hook twice.
@@ -233,7 +233,8 @@ def refuse_conflict(scope: Scope, values: Values, wanted: Settings) -> None:
         now = values.winning.get(git.normal(key))
         if now and now[-1] != entries[-1]:
             where = "--local" if scope.repository else "--global"
-            raise SetupError(f"Your own configuration has {key} = {now[-1]}, and gh-git-setup changes nothing there. "
+            raise SetupError(f"Your own configuration has {git.visible(key, now[-1])}, "
+                             "and gh-git-setup changes nothing there. "
                              f"To change it: git config {where} {key} '{entries[-1]}'")
 
 
@@ -417,7 +418,7 @@ class Advice:
     fix: bool
 
     def __str__(self) -> str:
-        shown_value = self.secret or f"{self.value.key} = {self.value.value}"
+        shown_value = self.secret or git.visible(self.value.key, self.value.value)
         return f"{shown_value} ({shown(self.value.file)})\n{self.why}" + ("\n--fix takes it out." if self.fix else "")
 
 
