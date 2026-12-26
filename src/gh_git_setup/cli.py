@@ -3,6 +3,8 @@
 """Command line interface."""
 
 import argparse
+import contextlib
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -60,7 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--email", help="your mail address in commits")
     group.add_argument("--signing", choices=identity.FORMATS, help="kind of the key that signs your commits")
     group.add_argument("--key", metavar="KEY", help="which one: file name of an SSH key, fingerprint, or mail address")
-    group.add_argument("--new-key", action="store_true", help="make a new SSH key for signing")
+    group.add_argument("--new-key", nargs="?", const="ssh", choices=("ssh", "gpg"),
+                       help="make a new key for signing (default: ssh)")
     group.add_argument("--upload", action="store_true", help="upload the public key to GitHub if it is missing there")
     return parser
 
@@ -88,6 +91,8 @@ def ask_for_key(email: str | None) -> identity.Key | None:
         title, *lines = identity.table(keys, email, shutil.get_terminal_size().columns - 8)
         print(f"        {title}")
     lines.append("Make a new SSH key, only for signing")
+    if identity.gpg_program():
+        lines.append("Make a new GPG key, only for signing")
     for number, line in enumerate(lines, 1):
         print(f"  {'*' if number == recommended else ' '} {number:>2}  {line}")
     print("     0  Do not sign for now")
@@ -101,19 +106,36 @@ def ask_for_key(email: str | None) -> identity.Key | None:
             break
     if answer == "0":
         return None
-    return keys[int(answer) - 1] if int(answer) <= len(keys) else identity.Key("new", "", "")
+    if int(answer) <= len(keys):
+        return keys[int(answer) - 1]
+    return identity.Key("new", "ssh" if int(answer) == len(keys) + 1 else "gpg", "")
+
+
+def make_key(kind: str, name: str | None, email: str | None, values: Values) -> identity.Key:
+    # Before there is a key that then has no effect.
+    for setting in ("user.signingkey", "gpg.format"):
+        if values.winning.get(setting, [identity.FORMATS[kind]])[-1] != identity.FORMATS[kind]:
+            raise SetupError(f"Your own configuration has {setting} = {values.winning[setting][-1]}, which wins over "
+                             "a new key. Take it out first.")
+    if not email or kind == "gpg" and not name:
+        raise SetupError("The new key needs a mail address, and for GPG a name: --email, --name")
+    if kind == "ssh":
+        return identity.new_ssh_key(email)
+    key = identity.new_gpg_key(name, email)
+    print(f"\nThe new GPG key {key.id} is valid for two years.")
+    return key
 
 
 def read_options(args: argparse.Namespace, values: Values, interactive: bool, fix: tuple[git.Value, ...]) -> Options:
-    name, email, key = args.name, args.email, None
+    name, email, key, made = args.name, args.email, None, None
     # The key comes first, as one for GPG or S/MIME belongs to a name and a mail address.
     turned_off = SIGNING.lower() in (entry.lower() for entry in args.turn_off)
     if args.new_key:
         if args.check or args.dry_run:
             raise SetupError("--new-key makes a key, so it does not go with --check or --dry-run.")
-        if args.signing not in (None, "ssh") or args.key:
-            raise SetupError("--new-key makes an SSH key, so it does not go with another key.")
-        key = identity.Key("new", "", "")
+        if args.signing not in (None, args.new_key) or args.key:
+            raise SetupError("--new-key does not go with another key.")
+        key = identity.Key("new", args.new_key, "")
     elif args.signing:
         key = identity.find_key(args.signing, args.key, email or values.now("user.email"))
     elif args.key:
@@ -135,13 +157,11 @@ def read_options(args: argparse.Namespace, values: Values, interactive: bool, fi
         if ask_email:
             email = ask("Your mail address in commits, which is public", proposal[1])
     if key and key.kind == "new":
-        address = email or values.now("user.email")
-        if not address:
-            raise SetupError("The new key needs a mail address: --email")
-        key = identity.new_key(address)
+        made = key.id
+        key = make_key(made, name or values.now("user.name"), email or values.now("user.email"), values)
     turn_on = [*args.turn_on, SIGNING] if key else args.turn_on
     upload = (lambda question: True) if args.upload else agree if interactive else (lambda question: False)
-    return Options(tuple(turn_on), tuple(args.turn_off), name, email, key, upload, fix)
+    return Options(tuple(turn_on), tuple(args.turn_off), name, email, key, upload, fix, new_gpg_key=made == "gpg")
 
 
 def report(plan: Plan, change: str) -> int:
@@ -198,6 +218,10 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     try:
+        # gpg asks for the passphrase there if there is no window for it.
+        if sys.stdin.isatty() and hasattr(os, "ttyname") and "GPG_TTY" not in os.environ:
+            with contextlib.suppress(OSError):
+                os.environ["GPG_TTY"] = os.ttyname(sys.stdin.fileno())
         version, scope = git.version(), choose_scope(args)
         print(f"Git {version[0]}.{version[1]}, {scope.text}\n")
         if args.remove:

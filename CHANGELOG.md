@@ -15,7 +15,7 @@ The first release. gh-git-setup sets up Git on Linux, Windows and macOS, and che
   everything back with `--remove`.
 - Works for all repositories, for those below a folder, or for a single one.
 - Finds and lists the keys on the computer, and recommends one.
-- Signs commits with SSH, GPG or S/MIME, makes an SSH key on request, uploads a public key to GitHub
+- Signs commits with SSH, GPG or S/MIME, makes an SSH or GPG key on request, uploads a public key to GitHub
   on request, and tries the result with a test commit.
 - Has groups to turn on: aliases, a global ignore file, large repositories, a search for
   secrets and an automatic sign-off.

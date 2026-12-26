@@ -12,7 +12,7 @@ gh git-setup --dry-run
 gh git-setup
 
 # The same without questions
-gh git-setup --name 'Ada Example' --email ada@example.com --signing ssh --key id_ed25519
+gh git-setup --name 'Ada Example' --email ada@example.com --signing ssh --key id_ecdsa
 
 # With short commands, and a search for secrets before each commit
 gh git-setup --with aliases --with secret-scan
@@ -98,11 +98,19 @@ for a change. Turn `sign-off` on only if that is true for all your commits.
 
 - **On a terminal,** gh-git-setup looks for your keys and lists them with fingerprint, mail address and
   place: certificates, GPG keys, and SSH keys in `~/.ssh` and in the SSH agent. Enter takes the one with
-  the star: one that GitHub knows, or that fits your mail address. If Git has no name and mail address
+  the star: one that GitHub knows, or that fits your mail address. Keys with Ed25519, other curves with
+  256 bits or short RSA are in the list, but a new key is recommended instead. If Git has no name and mail address
   yet, it proposes those of a GPG key or certificate, otherwise your name on GitHub and the address with
   which GitHub hides your real one.
 - **Without a key,** SSH is the shortest way: `--new-key` makes one, and `ssh-keygen` asks for its
   passphrase. A key for signing can be another one than that for the login.
+- **New keys** are for signing only. `--new-key` makes the SSH key `~/.ssh/id_ecdsa_signing` with ECDSA
+  and the curve P-384, which does not expire. `--new-key gpg` makes a GPG key with RSA and 4096 bits
+  that is valid for two years. Keep a copy of it, as you need it to extend the key. The output has the
+  commands.
+- **Why not Ed25519:** nobody has published an attack, and such keys still work. Since December 2026,
+  though, the NSA advises against curves with 256 bits, and the documentation of GitHub proposes the
+  kinds named here. GitHub does not accept SSH keys that also withstand quantum computers yet.
 - **With several keys,** `--key` takes the file name of an SSH key, a fingerprint or a mail address.
 - **On GitHub,** a missing key makes your commits show as unverified. `--upload` uploads the public
   part, and on a terminal gh-git-setup asks for it. If `gh` lacks the right to do so, it offers to get

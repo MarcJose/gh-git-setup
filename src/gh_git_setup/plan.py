@@ -98,6 +98,7 @@ class Options:
     key: identity.Key | None = None
     upload: Callable[[str], bool] = lambda question: False  # whether a key may go to GitHub
     fix: tuple[git.Value, ...] = ()  # values of the user to take out
+    new_gpg_key: bool = False
 
 
 def load(name: str) -> dict:
@@ -273,7 +274,7 @@ def plan_signing(plan: Plan, values: Values, options: Options, version: tuple[in
         keys = identity.all_keys()
         found = "".join(f"\n  {line}" for line in identity.table(keys, email)) if keys else " none"
         plan.steps.append("Choose a key for signing: gh git-setup asks for it on a terminal, or use --signing."
-                          f"\n--new-key makes an SSH key, --without signing turns this off."
+                          f"\n--new-key makes an SSH key, --new-key gpg a GPG key, --without signing turns this off."
                           f"\nKeys on this computer:{found}")
         return
     if kind == "ssh" and version < (2, 34):
@@ -294,6 +295,12 @@ def plan_signing(plan: Plan, values: Values, options: Options, version: tuple[in
         if key and key.fits(email) is False:
             plan.steps.append(f"The key {number} does not name {email}. GitHub shows such commits as unverified:\n"
                               f"gpg --quick-add-uid {number} 'NAME <{email}>', then upload the key again.")
+    if options.new_gpg_key:
+        plan.steps.append("Keep a copy of the new GPG key in a safe place. Without it, a lost key cannot be extended:\n"
+                          f"gpg --armor --output backup.asc --export-secret-keys {number}\n"
+                          "gpg has also made a certificate to revoke it, in openpgp-revocs.d in its folder.\n"
+                          f"To extend it in two years: gpg --quick-set-expire {number} 2y\n"
+                          "Then delete the key on GitHub and add it again: https://github.com/settings/keys")
     plan_github(plan, options, kind, number)
 
 
